@@ -335,6 +335,56 @@ function qrGsK(data, size = 5, ecc = 50) {
  * app de Android sigue mandando `GS ( k` por Bluetooth, así que si una térmica no lo
  * soporta, allá el QR también falta; eso se arregla en el módulo compartido, no aquí.
  */
+// ── Logo del negocio en el recibo (2026-12-03) ──────────────────────────────
+// El logo llega como DIRECCIÓN (`logo_url_recibo` del payload) y YA en blanco y negro: lo prepara
+// el web en `/logo-recibo/<negocio>`, el único sitio que lo convierte, para que salga igual por
+// TitiPrint, la caja Android y aquí. Solo se aceptan direcciones de ahí: el payload llega por la
+// red local y este equipo no tiene por qué bajar lo que cualquiera le pida.
+// Se recuerda en memoria por dirección (cambia con el logo). Si no se consigue, el recibo sale sin
+// logo —como antes— y queda en el log.
+const LOGO_PERMITIDO = 'https://www.titimenu.com/logo-recibo/'
+const logosEnMemoria = new Map()
+
+async function logoReciboPng(url) {
+  if (!url) return null
+  if (typeof url !== 'string' || !url.startsWith(LOGO_PERMITIDO)) {
+    console.warn('[printer] logo ignorado: la dirección no es de titimenu.com/logo-recibo:', url)
+    return null
+  }
+  if (logosEnMemoria.has(url)) return logosEnMemoria.get(url)
+  try {
+    const ctrl = new AbortController()
+    const corte = setTimeout(() => ctrl.abort(), 8000)
+    const r = await fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(corte))
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    const png = Buffer.from(await r.arrayBuffer())
+    logosEnMemoria.set(url, png)
+    return png
+  } catch (e) {
+    console.warn('[printer] el recibo sale sin logo: no se pudo bajar', url, e.message)
+    return null
+  }
+}
+
+/** Dibuja el logo centrado arriba del recibo térmico, si lo hay. Sin logo no escribe nada. */
+async function imprimirLogoTermico(printer, url) {
+  const png = await logoReciboPng(url)
+  if (!png) return
+  try {
+    printer.alignCenter()
+    await printer.printImageBuffer(png)   // appendea al buffer, como el QR
+  } catch (e) {
+    console.warn('[printer] el recibo sale sin logo: no se pudo dibujar', e.message)
+  }
+}
+
+/** El logo en las plantillas HTML (modo sistema), con la misma regla de dirección permitida. */
+function logoHtml(url) {
+  return typeof url === 'string' && url.startsWith(LOGO_PERMITIDO)
+    ? `<div class="center"><img src="${escHtml(url)}" alt="" style="max-width:60%;max-height:90px;margin:0 auto 4px;display:block"></div>`
+    : ''
+}
+
 async function imprimirQrTermico(printer, url, paperWidth) {
   if (store.get('qrNativo', false)) {
     // `append`, NO `raw`: ver arriba.
@@ -1101,6 +1151,7 @@ function generatePOSReceiptHTML(order, businessInfo, paperWidth) {
 
   const bodyContent = `
     <div class="header center">
+      ${logoHtml(order.logo_url_recibo)}
       <div class="business-name">${bizName}</div>
       ${legalName ? `<div class="business-details">${legalName}</div>` : ''}
       ${rnc ? `<div class="business-details">RNC: ${rnc}</div>` : ''}
@@ -1270,6 +1321,7 @@ function generateDeliveryTicketHTML(order, businessInfo, paperWidth) {
 
   const bodyContent = `
     <div class="header center">
+      ${logoHtml(order.logo_url_recibo)}
       <div class="business-name">${bizName}</div>
       ${legalName ? `<div class="business-details">${legalName}</div>` : ''}
       ${rnc ? `<div class="business-details">RNC: ${rnc}</div>` : ''}
@@ -1735,6 +1787,7 @@ async function printPOSReceipt(order, printerName, businessInfo) {
     }
   }
 
+  await imprimirLogoTermico(printer, order.logo_url_recibo)
   printer.alignCenter()
   printer.println(LINE)
   printer.println(bizName)
@@ -2106,6 +2159,7 @@ async function printDeliveryTicket(order, printerName, businessInfo) {
     }
   }
 
+  await imprimirLogoTermico(printer, order.logo_url_recibo)
   printer.alignCenter()
   printer.println(LINE)
   printer.println(bizName)
