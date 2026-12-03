@@ -73,6 +73,9 @@ function crearHandlePrintJob({ store, impresoraCaja, encolar, printer }) {
       cash_given: data.cash_given ?? null,
       card_amount: data.card_amount ?? null,
       change_amount: data.change_amount ?? null,
+      // El logo del recibo (dirección de `/logo-recibo`, ya en blanco y negro). Faltó en esta lista
+      // en la primera prueba y el logo NO salía aunque el web lo mandaba (2026-12-03).
+      logo_url_recibo: data.logo_url_recibo || null,
       created_at: data.date
     }
     const businessInfo = {
