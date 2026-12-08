@@ -67,6 +67,8 @@ function crearHandlePrintJob({ store, impresoraCaja, encolar, printer }) {
       discount_amount: data.discount_amount,
       discount_pct: data.discount_pct,
       payment_method: data.payment_method,
+      // Pre-cuenta (mesa abierta, sin cobrar): la plantilla no imprime forma de pago. Sin listarla aquí no llegaría.
+      precuenta: data.precuenta === true,
       // Recibido/Cambio: el ticket los muestra en cobros en efectivo (transparencia
       // del cobro en la puerta). En el camino automático son columnas de pos_orders;
       // aquí hay que listarlos o no llegan a la plantilla.

@@ -11,6 +11,15 @@ const execAsync = promisify(exec)
 // ya viene en español desde un web nuevo, o un método futuro) lo imprime TAL CUAL.
 // Nunca coacciona un valor real a "Efectivo" (eso imprimía dinero falso). Solo el
 // vacío/ausente cae al default histórico.
+/**
+ * La línea de pago del recibo. Una PRE-CUENTA (la cuenta de una mesa abierta, antes de cobrar) no lleva forma de
+ * pago: sin la marca, el vacío caía al «Efectivo» histórico y el cliente veía «Pago: Efectivo» en una cuenta que
+ * todavía no había pagado (Mi Hacienda, MX, 2026-12-08). La marca `precuenta` la manda quien imprime la pre-cuenta.
+ */
+function lineaPago(order, payMethod) {
+  return order && order.precuenta === true ? 'PRE-CUENTA (sin cobrar)' : `Pago: ${payMethod}`
+}
+
 function translatePaymentMethod(raw) {
   const v = (raw == null ? '' : String(raw)).trim()
   switch (v.toLowerCase()) {
@@ -1193,7 +1202,7 @@ function generatePOSReceiptHTML(order, businessInfo, paperWidth) {
           <td class="right">${currency}${formatMoney(total)}</td>
         </tr>
         <tr>
-          <td style="padding-top: 6px;">Pago: ${payMethod}${showCashLines ? `<br>Recibido: ${currency}${formatMoney(cashGiven)}${changeGiven > 0 ? `<br><b>Cambio: ${currency}${formatMoney(changeGiven)}</b>` : ''}` : ''}</td>
+          <td style="padding-top: 6px;">${lineaPago(order, payMethod)}${showCashLines ? `<br>Recibido: ${currency}${formatMoney(cashGiven)}${changeGiven > 0 ? `<br><b>Cambio: ${currency}${formatMoney(changeGiven)}</b>` : ''}` : ''}</td>
           <td></td>
         </tr>
       </tbody>
@@ -1757,7 +1766,7 @@ async function printPOSReceipt(order, printerName, businessInfo) {
     ] : []),
     ...renglonImporte('TOTAL:', `${currency}${formatMoney(total)}`, W),
     ...taxBreakdownLines(order, businessInfo, currency, total, W),
-    `Pago: ${payMethod}`,
+    lineaPago(order, payMethod),
     ...(showCashLines ? renglonImporte('Recibido:', `${currency}${formatMoney(cashGiven)}`, W) : []),
     ...(showCashLines && changeGiven > 0 ? renglonImporte('Cambio:', `${currency}${formatMoney(changeGiven)}`, W) : []),
     ...(orderNotes ? [`Nota: ${orderNotes}`] : []),
@@ -1820,7 +1829,7 @@ async function printPOSReceipt(order, printerName, businessInfo) {
   }
   renglonImporte('TOTAL:', `${currency}${formatMoney(total)}`, W).forEach(l => printer.println(l))
   taxBreakdownLines(order, businessInfo, currency, total, W).forEach(l => printer.println(l))
-  printer.println(`Pago: ${payMethod}`)
+  printer.println(lineaPago(order, payMethod))
   if (showCashLines) {
     renglonImporte('Recibido:', `${currency}${formatMoney(cashGiven)}`, W).forEach(l => printer.println(l))
     if (changeGiven > 0) {
