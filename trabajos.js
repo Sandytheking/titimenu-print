@@ -64,6 +64,9 @@ function crearHandlePrintJob({ store, impresoraCaja, encolar, printer }) {
       // pasó con cashier_name y costó tres rondas.
       tax_base: data.tax_base ?? null,
       itbis: data.itbis ?? null,
+      // El impuesto del país cuando no es el ITBIS de RD («IVA» 0.16 en México). Sin listarlos aquí no llegarían.
+      tax_label: data.tax_label || null,
+      tax_rate: data.tax_rate ?? null,
       discount_amount: data.discount_amount,
       discount_pct: data.discount_pct,
       payment_method: data.payment_method,

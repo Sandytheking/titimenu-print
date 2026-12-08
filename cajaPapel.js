@@ -17,11 +17,20 @@ const R = require('./cajaReglas')
 const ITBIS_RATE = 0.18
 
 /** `taxBreakdown` de `src/lib/tip.ts`, sin propina (el POS no la lleva). */
-function taxBreakdown(total, itbisEnabled) {
+function taxBreakdown(total, itbisEnabled, tasa = ITBIS_RATE) {
   if (!itbisEnabled) return null
   if (total <= 0) return null
-  const base = Math.round((total / (1 + ITBIS_RATE)) * 100) / 100
+  const base = Math.round((total / (1 + tasa)) * 100) / 100
   return { base, itbis: Math.round((total - base) * 100) / 100 }
+}
+
+/** `impuestoDe` de `src/lib/impuesto.ts` (menuqr): ITBIS en RD (o sin país), IVA 16 % en México, nada en otro país. */
+function impuestoDe(countryCode) {
+  switch (String(countryCode || 'DO').toUpperCase()) {
+    case 'DO': return { nombre: 'ITBIS', tasa: ITBIS_RATE }
+    case 'MX': return { nombre: 'IVA', tasa: 0.16 }
+    default: return null
+  }
 }
 
 function etiquetaRecibo(p, provisional) {
@@ -37,7 +46,8 @@ function etiquetaRecibo(p, provisional) {
 function reciboSinConexion(venta, config) {
   const p = venta.payload
   const provisional = R.etiquetaProvisional(venta.numeroProvisional)
-  const tax = config.show_tax_breakdown_receipt ? taxBreakdown(p.total, !!config.itbis_enabled) : null
+  const impuesto = impuestoDe(config.country_code)
+  const tax = config.show_tax_breakdown_receipt && impuesto ? taxBreakdown(p.total, !!config.itbis_enabled, impuesto.tasa) : null
   const nota = [`VENTA SIN CONEXIÓN (${provisional}) — pendiente de registrar.`, (p.notes || '').trim() || null]
     .filter(Boolean).join(' · ')
   return {
@@ -61,6 +71,8 @@ function reciboSinConexion(venta, config) {
     tip_pct: null,
     tax_base: tax ? tax.base : null,
     itbis: tax ? tax.itbis : null,
+    // Solo si no es el ITBIS: en RD el recibo no cambia ni un byte.
+    ...(tax && impuesto.nombre !== 'ITBIS' ? { tax_label: impuesto.nombre, tax_rate: impuesto.tasa } : {}),
     total: p.total,
     payment_method: p.payment_method,
     cash_given: p.cash_given ?? null,

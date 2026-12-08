@@ -588,12 +588,17 @@ async function pieSinFirmaTermico(printer, F, paperWidth) {
 function taxBreakdownLines(order, businessInfo, currency, total, W = 32) {
   let base = order.tax_base != null ? parseFloat(order.tax_base) : null
   let itbis = order.itbis != null ? parseFloat(order.itbis) : null
+  // El impuesto del PAÍS del negocio lo manda el emisor (`tax_label`/`tax_rate`: «IVA» 0.16 en México, 2026-12-08).
+  // Sin ellos, el ITBIS de RD de siempre: un emisor viejo y todo negocio dominicano imprimen igual que antes.
+  const etiqueta = order.tax_label || 'ITBIS'
+  const tasa = order.tax_rate != null && parseFloat(order.tax_rate) > 0 ? parseFloat(order.tax_rate) : 0.18
+  const pct = Math.round(tasa * 100)
 
   if (base == null || itbis == null) {
     if (!businessInfo || !businessInfo.showTaxBreakdown || !businessInfo.itbisEnabled) return []
     const taxable = parseFloat(total || 0) - parseFloat(order.tip_amount || 0)
     if (!(taxable > 0)) return []
-    base = Math.round((taxable / 1.18) * 100) / 100
+    base = Math.round((taxable / (1 + tasa)) * 100) / 100
     itbis = Math.round((taxable - base) * 100) / 100
   }
   if (!(itbis > 0)) return []
@@ -601,9 +606,9 @@ function taxBreakdownLines(order, businessInfo, currency, total, W = 32) {
     // La regla seguía al ancho de 32 fijo: en un rollo de 80 mm salía a dos tercios,
     // justo debajo del TOTAL. Es la que se le escapó al barrido de anchos.
     '-'.repeat(W),
-    'Incluye ITBIS 18%',
+    `Incluye ${etiqueta} ${pct}%`,
     ...renglonImporte('Base imponible:', `${currency}${formatMoney(base)}`, W),
-    ...renglonImporte('ITBIS (18%):', `${currency}${formatMoney(itbis)}`, W),
+    ...renglonImporte(`${etiqueta} (${pct}%):`, `${currency}${formatMoney(itbis)}`, W),
   ]
 }
 
